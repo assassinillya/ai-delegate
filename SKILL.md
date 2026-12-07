@@ -23,6 +23,8 @@ description: 把一份实施计划交给本机的另一个编码 agent 去执行
 
 用户点名哪个就用哪个：`--backend <name>`，或者整轮 `export DELEGATE_BACKEND=<name>`。codex、dsh、agy 换模型用 `DELEGATE_MODEL=<id>`；codex 和 agy 换 effort 用 `DELEGATE_EFFORT=<level>`。**dsh（DeepSeek 模型）思考强度一律 `max`**，脚本写死，不受 `DELEGATE_EFFORT` 影响。
 
+**dsh 只在 DeepSeek 空闲时段派活**（高峰价贵一倍）。高峰 = 北京时间周一到周五 09:00–12:00、14:00–18:00（2026-11-30 官网价格页；法定节假日算空闲，但判断不了就按工作日算），其余时段和周末都是空闲。派 dsh 前先 `TZ=Asia/Shanghai date` 看一眼；落在高峰或 45 分钟内要进高峰就别派（一步可能跑很久），换别的后端或等。脚本不设闸门——免得挡住用户自己在高峰手动用，这条只约束监督者。
+
 **执行模型是 DeepSeek（ds）就必须用 `dsh` 后端，模型默认用 DeepSeek 最新发布的那个**——不管是 Pro 还是 Flash，按发布日期最新的来。
 用户没点名型号时，每次委派开工前（第 0 步里）用 Agent 工具起一个 `web-fetch` subagent 查官网更新日志，prompt 照抄
 [references/dsh.md](references/dsh.md#选模型) 里的那段——让它在自己的上下文里读整页、只回一个 id，日志全文不进主对话。
@@ -51,6 +53,8 @@ dsh 默认走 Desktop 登录的 DeepSeek 账号；`DELEGATE_DSH_ROUTE=api-key` �
 
 codex、dsh、agy 的沙箱是操作系统级的硬边界（agy 的由每次派活前的自检保证，见 [references/agy.md](references/agy.md)）（dsh 在 headless 下的提权申请会当场被拒）；zcode 没有沙箱，全靠下面的红线事后拦。
 
+**`read` / `write` 档不许起浏览器。** codex 沙箱里 Chrome、Edge 一启动就崩，每次都会在用户屏幕上弹「意外退出」报错框（2026-12-02、12-03 共 12 次，它还会自己换 Edge 重试）。所以 `run-step.sh` 会在这两档的每条 prompt 末尾自动附上禁令。计划里的浏览器测试和截图都写成「组长跑」：你在沙箱外自己跑，或者用 `full` 档验收。项目里的浏览器脚本可以开头检查 `CODEX_SANDBOX`，有这个变量就打印 SKIP 后退出，codex 沙箱里它的值是 `seatbelt`。
+
 ## 0. 前置（每次委派必做，不许跳）
 
 ```bash
@@ -63,7 +67,16 @@ grep -qxF '.ai-delegate/' "$(git rev-parse --git-path info/exclude)" 2>/dev/null
   || echo '.ai-delegate/' >> "$(git rev-parse --git-path info/exclude)"
 ```
 
-主 checkout 有别的 agent 或人正在改（有未提交改动、分支被切走）就别在里面开分支，用 `git worktree add ../<repo>-<slug> -b <backend>/<slug>` 另开一个工作树，在那里委派。
+主 checkout 有别的 agent 或人正在改（有未提交改动、分支被切走）就别在里面开分支，另开一个工作树在那里委派。**工作树统一放 `~/.ai-delegate/worktrees/`，不要放 `../`**（那会堆在用户的项目目录里），也不要放仓库里面（构建、测试、grep 会扫进去）：
+
+```bash
+WT=~/.ai-delegate/worktrees/<repo>-<slug>
+git worktree add "$WT" -b <backend>/<slug>
+```
+
+**分支一合并就删工作树**（一个工作树就是几 MB 到几十 MB，攒多了很占磁盘）：不管是用户合的，还是你应用户要求合的，合并完的同一轮就 `git worktree remove "$WT" && git worktree prune`，不用等下次。分支保留不删。工作树里有被 ignore 的大文件（下载的素材库、解压包、`node_modules`）删不掉时，先确认主仓库或产物里已经不依赖它，再 `chmod -R u+w` 后删除。
+
+兜底：开新工作树之前，`git worktree list` 里分支已合进当前开发分支、且 `git -C <wt> status --porcelain` 为空的，一并 `git worktree remove`。
 
 后端是 `dsh` 且用户没点名型号：这里先起 `web-fetch` subagent 查 DeepSeek 最新发布的模型，`export DELEGATE_MODEL=<id>`（见上面"后端"一节）。
 
@@ -152,7 +165,7 @@ $S/run-step.sh --mode full --resume <sess_id> \
 
 ## 5. 收尾
 
-验收通过后：跑构建/测试、`git diff $BASELINE` 终审、把 `## 执行记录` 补全、汇报给用户。**不要自己 push**，也不要合回 main——交付是给用户看分支和记录。
+验收通过后：跑构建/测试、`git diff $BASELINE` 终审、把 `## 执行记录` 补全、汇报给用户。**不要自己 push**，也不要合回 main——交付是给用户看分支和记录。用了独立工作树的，汇报里写上它的路径；用户说合并或让你合并，合完马上删掉这个工作树。
 
 ## 红线与升级
 

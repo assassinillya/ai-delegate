@@ -32,6 +32,14 @@ PROMPT="${1:-}"
 [[ -x "$HERE/backends/$BACKEND.sh" ]] || { echo "unknown backend: $BACKEND (have: $(cd "$HERE/backends" && ls *.sh | sed 's/\.sh$//' | xargs))" >&2; exit 64; }
 case "$MODE" in read|write|full) ;; *) echo "unknown mode: $MODE (read|write|full)" >&2; exit 64;; esac
 
+# Sandboxed Chrome/Edge abort on launch and pop a crash dialog on the user's screen (12 times on 2026-12-02/03,
+# the agent even retried with Edge). Browser checks belong to the supervisor, so every read/write step says so.
+if [[ "$MODE" != full ]]; then
+  PROMPT="$PROMPT
+
+（固定说明）这一步不要启动任何浏览器：Chrome、Edge、Chromium、Playwright、Puppeteer 都不行，也不要自己写脚本去试。沙箱里浏览器一启动就崩，还会在用户屏幕上弹「意外退出」报错框。浏览器测试和截图由组长在沙箱外跑；项目里的浏览器测试脚本在沙箱里会打印 SKIP 并直接退出，看到 SKIP 不要换浏览器重试。"
+fi
+
 mkdir -p "$LOG_DIR"
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG="$LOG_DIR/step-$STAMP.log"

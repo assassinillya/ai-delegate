@@ -28,6 +28,12 @@
 - 项目的 `AGENTS.md` 会自动加载（`Instructions from: AGENTS.md`）。
 - 一次只回一句话的调用 ≈ 7k 输入 token，远小于 codex。
 
+## 什么时候能派（监督者规矩，脚本不拦）
+
+只在 DeepSeek **空闲时段**派。高峰 = 北京时间周一到周五 09:00–12:00、14:00–18:00，其余时段、周末、法定节假日都是空闲，价格是高峰的一半（2026-11-30 查 https://api-docs.deepseek.com/zh-cn/quick_start/pricing ）。
+派之前 `TZ=Asia/Shanghai date '+%a %H:%M'`；在高峰里，或 45 分钟内要进高峰，就别派。时段以后可能改，查最新模型时顺手让 web-fetch subagent 一起看价格页。
+不在 `dsh.sh` 里设闸门：免得挡住用户自己在高峰手动用。
+
 ## 模型与通道
 
 `route.patch.yml` 每次运行时生成在 `~/.cache/ai-delegate/dsh/`（不含密钥），覆盖 `agent-default-model`：
@@ -59,7 +65,7 @@
 - subagent 报不出 id 或者官网打不开 → 停下来问用户，**不要退回到某个写死的型号**。`dsh.sh` 故意没有默认模型，没 `DELEGATE_MODEL` 就 `exit 64`。
 - 跑完第一步看 `watch.py` 的 `model` 行，确认真实请求的 `provider/model` 就是这个 id。
 
-参考（2026-10-19 查到的，**不要拿它当默认**）：最新是 DeepSeek-V4.1-Flash-1017（2026-10-17），id `deepseek-flash`，建议 Harness ≥ 0.2.1-rc.1；
+参考（2026-11-30 复查：最新模型条目仍是 2026-10-17 的 DeepSeek-V4.1-Flash-1017，id `deepseek-flash`；2026-11-13 的条目只是应用 API，不算新模型）。2026-10-19 查到的，**不要拿它当默认**：最新是 DeepSeek-V4.1-Flash-1017（2026-10-17），id `deepseek-flash`，建议 Harness ≥ 0.2.1-rc.1；
 `deepseek-v4-pro`（2026-08-13）仍在服务；`deepseek-v4-flash` / `deepseek-v4-flash-vision-exp` 已下线，暂时转到 V4.1 Flash。
 
 - **思考强度固定 `max`**，不管 Pro 还是 Flash（ds 模型一律 max）。`dsh.sh` 写死，**不读** `DELEGATE_EFFORT`——那个变量是给 codex 的，
